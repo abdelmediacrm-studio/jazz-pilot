@@ -54,9 +54,14 @@ jobs:
           export BUBBLEWRAP_KEYSTORE_PASSWORD="$KS_PASS"
           export BUBBLEWRAP_KEY_PASSWORD="$KS_PASS"
           bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json || true
-          bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json
-          ls -la
-          cp app-release-signed.apk jazz-pilot.apk
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          BT=$ANDROID_HOME/build-tools/35.0.0
+          $BT/zipalign -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks android.keystore --ks-key-alias jazz --ks-pass env:KS_PASS --key-pass env:KS_PASS --out jazz-pilot.apk aligned.apk
+          $BT/apksigner verify jazz-pilot.apk
+          ls -la jazz-pilot.apk
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
