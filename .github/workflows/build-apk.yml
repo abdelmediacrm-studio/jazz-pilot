@@ -1,0 +1,61 @@
+name: build-apk
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Icons and favicon
+        run: |
+          pip install pillow
+          python - <<'PY'
+          import json,re
+          from PIL import Image, ImageDraw
+          s=512
+          im=Image.new('RGB',(s,s),(11,18,32)); d=ImageDraw.Draw(im)
+          d.ellipse([s*.12,s*.12,s*.88,s*.88],outline=(220,30,40),width=s//28)
+          for r in ([.36,.30,.44,.70],[.56,.30,.64,.70],[.36,.46,.64,.54]):
+              d.rectangle([s*r[0],s*r[1],s*r[2],s*r[3]],fill=(235,235,235))
+          im.save('icon-512.png')
+          m=json.load(open('manifest.webmanifest'))
+          m['icons']=[{'src':'19-icon-192.png','sizes':'192x192','type':'image/png','purpose':'any'},{'src':'icon-512.png','sizes':'512x512','type':'image/png','purpose':'any'},{'src':'icon-512.png','sizes':'512x512','type':'image/png','purpose':'maskable'}]
+          m['description']='Jazz Command Center, suivi d entretien Honda Jazz'
+          m['orientation']='any'
+          json.dump(m,open('manifest.webmanifest','w'))
+          h=open('index.html').read().replace('href="icon-192.png"','href="19-icon-192.png"')
+          open('index.html','w').write(h)
+          PY
+          git config user.name "jazz-pilot-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add icon-512.png manifest.webmanifest index.html
+          git commit -m "Add 512 icon, fix favicon" || true
+          git push || true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Bubblewrap
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: |
+          npm install -g @bubblewrap/cli
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          echo "$KS_B64" | base64 -d > android.keystore
+          export BUBBLEWRAP_KEYSTORE_PASSWORD="$KS_PASS"
+          export BUBBLEWRAP_KEY_PASSWORD="$KS_PASS"
+          bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json || true
+          bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json
+          ls -la
+          cp app-release-signed.apk jazz-pilot.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Jazz Pilot APK" --notes "Signed Android APK (pilot)" --latest
+          gh release upload latest jazz-pilot.apk --clobber
