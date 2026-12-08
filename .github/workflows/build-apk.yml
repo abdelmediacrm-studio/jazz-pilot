@@ -37,7 +37,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
       - name: Bubblewrap
         env:
           KS_B64: ${{ secrets.KS_B64 }}
@@ -45,7 +49,7 @@ jobs:
         run: |
           npm install -g @bubblewrap/cli
           mkdir -p ~/.bubblewrap
-          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"/usr/local/lib/android/sdk\"}" > ~/.bubblewrap/config.json
           echo "$KS_B64" | base64 -d > android.keystore
           export BUBBLEWRAP_KEYSTORE_PASSWORD="$KS_PASS"
           export BUBBLEWRAP_KEY_PASSWORD="$KS_PASS"
